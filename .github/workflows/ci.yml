@@ -1,0 +1,35 @@
+# Runs in the public repo domaincru-sh/external-dns-webhook (this directory is
+# mirrored there from the domaincru.sh monorepo).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+
+  compat:
+    # The real external-dns controller (webhook client, TXT registry, plan)
+    # against this webhook.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: compat/go.mod
+          cache-dependency-path: compat/go.sum
+      - working-directory: compat
+        run: go test -count=1 ./...

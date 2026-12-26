@@ -1,0 +1,53 @@
+# Values for the official external-dns Helm chart
+# (https://kubernetes-sigs.github.io/external-dns/, chart "external-dns").
+#
+#   kubectl create namespace external-dns
+#   kubectl -n external-dns create secret generic domaincrush \
+#     --from-literal=api-token=dcr_...
+#   helm repo add external-dns https://kubernetes-sigs.github.io/external-dns/
+#   helm upgrade --install external-dns external-dns/external-dns \
+#     -n external-dns -f values.yaml
+
+provider:
+  name: webhook
+  webhook:
+    image:
+      repository: ghcr.io/domaincru-sh/external-dns-webhook
+      tag: "0.1.0"
+    env:
+      - name: DOMAINCRUSH_API_TOKEN
+        valueFrom:
+          secretKeyRef:
+            name: domaincrush
+            key: api-token
+      # Optional: only these domains (and their subdomains).
+      - name: DOMAIN_FILTER
+        value: example.de
+    livenessProbe:
+      httpGet:
+        path: /healthz
+        port: http-webhook
+    readinessProbe:
+      httpGet:
+        path: /readyz
+        port: http-webhook
+
+# Same domains for external-dns itself.
+domainFilters:
+  - example.de
+
+# Unique per cluster: external-dns only changes records it owns.
+txtOwnerId: my-cluster
+
+# Required for records at the zone apex (example.de itself): the ownership
+# TXT record then lives at extdns-a.example.de instead of a-example.de,
+# which would be outside the zone.
+txtPrefix: "extdns-%{record_type}."
+
+# sync also deletes records whose Ingress/Service is gone; upsert-only never
+# deletes.
+policy: sync
+
+extraArgs:
+  # Larger change sets take a while (the API allows 100 writes per minute).
+  - --webhook-provider-write-timeout=60s
